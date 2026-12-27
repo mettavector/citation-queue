@@ -18,21 +18,16 @@ import {
   ListPlusIcon,
 } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
-import { useStableCallback } from "~/hooks/useStableCallback";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { MessageResolver } from "~/i18n/messages";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
-import { cn, isMacPlatform } from "~/lib/utils";
-import { useShortcutModifierState } from "../../shortcutModifierState";
+import { cn } from "~/lib/utils";
 import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import {
-  alternateComposerDispatchAction,
-  resolveComposerDispatchMode,
-} from "@t3tools/client-runtime/state/composer-dispatch";
+import { useComposerSendAction } from "./useComposerSendAction";
 
 interface PendingActionState {
   questionIndex: number;
@@ -315,45 +310,12 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     ? { onPointerDown: preventPointerFocus }
     : undefined;
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
-  const isMac = isMacPlatform(navigator.platform);
-  const key = isMac ? "metaKey" : "ctrlKey";
-  const keyboard = useShortcutModifierState()[key];
-  const [pointer, setPointer] = useState<boolean | null>(null);
-
-  // Paste clears shortcut hints for dictation. Over Send, preview what a click would do.
-  const syncPointer: PointerEventHandler<HTMLButtonElement> = (event) => {
-    const override = event[key] === keyboard ? null : event[key];
-    if (override !== pointer) setPointer(override);
-  };
-
-  // Send can be replaced by Stop without a pointerleave or a change to the keyboard snapshot.
-  const watchModifier = useStableCallback((button: HTMLButtonElement | null) => {
-    const view = button?.ownerDocument.defaultView;
-    if (!view) return;
-    const controller = new AbortController();
-    const capture = { capture: true, signal: controller.signal };
-    const clear = () => setPointer(null);
-    const onKey = (event: KeyboardEvent) => {
-      setPointer((current) => (event[key] === current ? current : null));
-    };
-    view.addEventListener("keydown", onKey, capture);
-    view.addEventListener("keyup", onKey, capture);
-    view.addEventListener("paste", clear, capture);
-    view.addEventListener("blur", clear, { signal: controller.signal });
-    return () => {
-      controller.abort();
-      clear();
-    };
+  const { isQueuing, dispatchTooltip, buttonProps } = useComposerSendAction({
+    running: isRunning && !isEditingQueuedMessage,
+    activeTurnDefault: followUpBehavior,
+    canSteer,
+    alternateShortcutLabel,
   });
-  const isQueuing =
-    !isEditingQueuedMessage &&
-    resolveComposerDispatchMode({
-      running: isRunning,
-      activeTurnDefault: followUpBehavior,
-      canSteer,
-      alternateModifier: pointer ?? keyboard,
-    }) === "queue";
-  const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
 
@@ -487,22 +449,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               ? gt`Updating queued message`
               : gt`Submitting message`
             : null));
-  const modifier = isMac ? "⌘" : "Ctrl";
-  const dispatchTooltip =
-    alternateAction === "queue"
-      ? alternateShortcutLabel
-        ? gt`Click to steer, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to queue`
-        : gt`Click to steer, ${{ modifier }}-click to queue`
-      : alternateShortcutLabel
-        ? gt`Click to queue, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to steer`
-        : gt`Click to queue, ${{ modifier }}-click to steer`;
   const submitTooltip =
     submitStatus ??
     (compactsBeforeSend
       ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
-      : isRunning && !isEditingQueuedMessage && canSteer
-        ? dispatchTooltip
-        : submitLabel);
+      : (dispatchTooltip ?? submitLabel));
 
   const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButton = (
@@ -515,11 +466,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
       )}
       {...pointerFocusProps}
-      ref={pointer === null ? undefined : watchModifier}
-      onPointerEnter={syncPointer}
-      onPointerMove={syncPointer}
-      onPointerDownCapture={syncPointer}
-      onPointerLeave={() => setPointer(null)}
+      {...buttonProps}
       onClick={(event) => {
         if (stopPhase === "landed") {
           event.preventDefault();

@@ -4400,6 +4400,7 @@
   "df82478034ae69c6": "Modifier le commentaire de la citation",
   "5eeb203080dd342c": "Ajouter un commentaire à la citation",
   "8203f2f0724e25c3": "Commenter le texte sélectionné",
+  "b68cecc5f7220cec": ["Entrée enregistre le commentaire. ", ["shortcut"], " met le message en file d’attente. Maj+Entrée ajoute une ligne."],
   "392f151cfaf9c7cc": "Enter pour enregistrer le commentaire de la citation ; Command/Ctrl+Enter pour enregistrer et envoyer ; Shift+Enter pour une nouvelle ligne.",
   "719979312f837062": "Ajoutez un commentaire facultatif...",
   "5faaba2f94d48413": "Raccourcir le commentaire",

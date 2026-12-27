@@ -4127,6 +4127,7 @@
   "df82478034ae69c6": "Redigera citatkommentar",
   "5eeb203080dd342c": "Lägg till kommentar till citatet",
   "8203f2f0724e25c3": "Kommentera markerad text",
+  "b68cecc5f7220cec": ["Enter sparar kommentaren. ", ["shortcut"], " lägger meddelandet i kö. Shift+Enter infogar en ny rad."],
   "392f151cfaf9c7cc": "Enter för att spara citatkommentaren; Command/Ctrl+Enter för att spara och skicka; Shift+Enter för ny rad.",
   "719979312f837062": "Lägg till en valfri kommentar...",
   "5faaba2f94d48413": "Korta ned kommentaren",

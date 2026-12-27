@@ -262,7 +262,7 @@ export interface ComposerPromptEditorProps {
   onPageScrollKeyDown?: (key: TimelineScrollKey, repeat: boolean) => boolean;
   onPageScrollKeyUp?: (key: string) => void;
   onPageScrollRelease?: () => void;
-  onCitationSubmitAndSend?: () => boolean;
+  onCitationSubmitAndSend?: (alternateModifier: boolean) => boolean;
   /** Saves unsaved citation text into draftKey's replacedValue when a rewrite or draft switch replaces the document. */
   onCitationDraftSave?: (replacedValue: string, savedValue: string, draftKey: string) => void;
   /** Stored draft accessors so citation-comment dictation survives switching threads. */
@@ -309,7 +309,7 @@ const ComposerCitationCommentContext = createContext<{
     voiceIdentity?: AssistantCitationOccurrence | undefined,
   ) => void;
   onDraftChange: (citeKey: string, comment: string) => void;
-  onSubmitAndSend: () => boolean;
+  onSubmitAndSend: (alternateModifier: boolean) => boolean;
 }>({
   draftKey: "",
   openComment: null,
@@ -769,9 +769,9 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
           ...(removeOnCancel ? { onCancel: onRemove } : {}),
           onSave: onSaveComment,
           onDraftChange: (comment) => commentContext.onDraftChange(citeKey, comment),
-          onSaveAndSend: (comment) => {
+          onSaveAndSend: (comment, alternateModifier) => {
             if (!onSaveComment(comment)) return false;
-            sentRef.current = commentContext.onSubmitAndSend();
+            sentRef.current = commentContext.onSubmitAndSend(alternateModifier);
             return true;
           },
           onRestoreFocus,

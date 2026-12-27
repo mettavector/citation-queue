@@ -15,7 +15,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { isMacPlatform } from "~/lib/utils";
+import { cn, isMacPlatform } from "~/lib/utils";
 import type { VoiceInputPersistentDraft } from "~/speech/useEnvironmentSpeechInput";
 import {
   TextFieldDictationCover,
@@ -29,6 +29,7 @@ import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { assistantCitationCommentChanged } from "./assistantCitationCommentDismissal";
 import { ComposerDictationLevel } from "./ComposerSpeechButton";
+import { useComposerSendAction } from "./useComposerSendAction";
 
 /** Lets the popover settle the editor's draft when the popover itself is dismissed. */
 export type AssistantCitationCommentEditorHandle = {
@@ -61,7 +62,7 @@ export function AssistantCitationCommentEditor({
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   speechTarget?: AssistantCitationSpeechTarget | undefined;
   onSubmit: (comment: string) => boolean;
-  onSubmitAndSend?: (comment: string) => boolean;
+  onSubmitAndSend?: (comment: string, alternateModifier: boolean) => boolean;
   onCancel: () => void;
   onDraftChange?: (comment: string) => void;
   onVoiceSetupOpenChange?: (open: boolean) => void;
@@ -82,7 +83,7 @@ export function AssistantCitationCommentEditor({
       mountedRef.current = false;
     };
   }, []);
-  const { environmentId, projectId } = use(ComposerContextActionsContext);
+  const { environmentId, projectId, citationFollowUp } = use(ComposerContextActionsContext);
   const updateComment = (text: string) => {
     setComment(text);
     onDraftChange?.(text);
@@ -144,8 +145,33 @@ export function AssistantCitationCommentEditor({
   const commentTooLong = comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH;
   const submitDisabled = speech.preparing || (commentTooLong && !speech.blocksSubmission);
   const saveShortcut = "↵";
-  const sendShortcut = isMacPlatform(navigator.platform) ? "⌘↵" : "Ctrl+↵";
+  const isMac = isMacPlatform(navigator.platform);
+  const sendShortcut = isMac ? "⌘↵" : "Ctrl+↵";
   const canSend = onSubmitAndSend !== undefined && !commentTooLong;
+  const { isQueuing, queuesByShortcut, modifierKey, dispatchTooltip, buttonProps } =
+    useComposerSendAction({
+      running: citationFollowUp !== undefined,
+      ...citationFollowUp,
+      alternateShortcutLabel: sendShortcut,
+    });
+  const sendLabel = (queue: boolean) => (
+    <span
+      aria-hidden={queue !== isQueuing}
+      className={cn(
+        "col-start-1 row-start-1 inline-flex items-center justify-center gap-1",
+        queue !== isQueuing && "invisible",
+      )}
+    >
+      {queue
+        ? gt`Queue`
+        : gt({ context: "verb, saves the citation comment and sends the message" })`Send`}
+      {queue === queuesByShortcut ? (
+        <span aria-hidden="true" className="hidden text-muted-foreground sm:inline">
+          {sendShortcut}
+        </span>
+      ) : null}
+    </span>
+  );
   const submit = () => {
     speech.submitAfterDictation((text) => {
       if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
@@ -153,10 +179,10 @@ export function AssistantCitationCommentEditor({
       }
     });
   };
-  const submitAndSend = () => {
+  const submitAndSend = (alternate: boolean) => {
     speech.submitAfterDictation((text) => {
       if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
-        (onSubmitAndSend ?? onSubmit)(text);
+        (onSubmitAndSend ?? onSubmit)(text, alternate && citationFollowUp !== undefined);
       }
     });
   };
@@ -180,7 +206,11 @@ export function AssistantCitationCommentEditor({
           ref={textareaRef}
           readOnly={speech.freezesEditor}
           aria-label={gt`Comment on selected text`}
-          aria-description={gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`}
+          aria-description={
+            queuesByShortcut
+              ? gt`Enter saves the comment. ${{ shortcut: isMac ? "Command+Enter" : "Ctrl+Enter" }} queues the message. Shift+Enter adds a new line.`
+              : gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`
+          }
           aria-invalid={commentTooLong || undefined}
           placeholder={gt`Add an optional comment...`}
           rows={2}
@@ -207,7 +237,7 @@ export function AssistantCitationCommentEditor({
             ) {
               event.preventDefault();
               if (event.metaKey || event.ctrlKey) {
-                submitAndSend();
+                submitAndSend(event[modifierKey]);
               } else {
                 submit();
               }
@@ -293,7 +323,12 @@ export function AssistantCitationCommentEditor({
             </SharedTooltipTrigger>
             {canSend ? (
               <SharedTooltipTrigger
-                label={gt`Save and send (${{ shortcut: sendShortcut }})`}
+                label={
+                  dispatchTooltip ??
+                  (isQueuing
+                    ? gt`Queue message`
+                    : gt`Save and send (${{ shortcut: sendShortcut }})`)
+                }
                 side="bottom"
                 render={
                   <Button
@@ -301,13 +336,15 @@ export function AssistantCitationCommentEditor({
                     size="xs"
                     disabled={submitDisabled}
                     onPointerDown={(event) => event.preventDefault()}
-                    onClick={submitAndSend}
+                    {...buttonProps}
+                    onClick={(event) => submitAndSend(event[modifierKey])}
                   />
                 }
               >
-                {gt({ context: "verb, saves the citation comment and sends the message" })`Send`}
-                <span aria-hidden="true" className="hidden text-muted-foreground sm:inline">
-                  {sendShortcut}
+                {/* Stack the labels so changing the action never moves a click target. */}
+                <span className="inline-grid">
+                  {sendLabel(false)}
+                  {citationFollowUp ? sendLabel(true) : null}
                 </span>
               </SharedTooltipTrigger>
             ) : null}

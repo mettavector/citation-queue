@@ -1865,7 +1865,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const saveComposerImageEditStable = useStableCallback(saveComposerImageEdit);
   // Stable after the callbacks it reads, so the compiler can cache the actions every chip reads.
   const expandImageStable = useStableCallback(expandComposerImage);
-  const composerContextActions = { ...composerContextActionsBase, expandImage: expandImageStable };
   const buildContextClipboardFragmentStable = useStableCallback(buildContextClipboardFragment);
   const {
     loadThreadTranscript,
@@ -3228,34 +3227,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       );
     },
   });
-  const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    const running = phase === "running" || phase === "connecting";
-    const alternateModifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
-    submitComposer(
+  const submitMessage = (
+    alternateModifier: boolean,
+    event?: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    return submitComposer(
       event,
       resolveComposerDispatchMode({
-        running,
+        running: turnActive,
         alternateModifier,
         activeTurnDefault: followUpBehavior,
         canSteer,
       }),
-      running && alternateModifier ? "alternate" : undefined,
+      turnActive && alternateModifier ? "alternate" : undefined,
     );
+  };
+  const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    submitMessage(isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey, event);
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
-  const submitCitationAndSend = () => {
-    return submitComposer(
-      undefined,
-      resolveComposerDispatchMode({
-        running: phase === "running" || phase === "connecting",
-        alternateModifier: false,
-        activeTurnDefault: followUpBehavior,
-        canSteer,
-      }),
-    );
-  };
-  const submitCitationAndSendStable = useStableCallback(submitCitationAndSend);
+  const submitCitationAndSendStable = useStableCallback(submitMessage);
   // A question or another thread took the editor while a citation comment was
   // unsaved. Keep the comment in the prompt that comes back afterward.
   const saveCitationDraftToPrompt = (
@@ -3584,6 +3576,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     holdsNoAttachedContext &&
     parseCodexFeedbackCommand(composerSendState.trimmedPrompt) !== null;
   const draftRunsLocally = commandRunsLocally || feedbackRunsLocally;
+  const runningFollowUp = turnActive && !draftRunsLocally;
+  const composerContextActions = {
+    ...composerContextActionsBase,
+    expandImage: expandImageStable,
+    citationFollowUp:
+      runningFollowUp && !isEditingQueuedMessage && !activePendingProgress
+        ? { activeTurnDefault: followUpBehavior, canSteer }
+        : undefined,
+  };
   const replyBannerItems: readonly ComposerBannerStackItem[] = replyTo
     ? [
         {
@@ -5560,7 +5561,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     compact={isComposerPrimaryActionsCompact}
                     canOperateThread={canOperateThread}
                     pendingAction={pendingPrimaryAction}
-                    isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
+                    isRunning={runningFollowUp}
                     canInterrupt={canInterrupt}
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}

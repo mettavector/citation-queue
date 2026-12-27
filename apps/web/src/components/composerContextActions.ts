@@ -5,6 +5,12 @@ export interface ComposerContextActions {
   environmentId: EnvironmentId | null;
   cwd?: string | undefined;
   projectId?: ProjectId | undefined;
+  citationFollowUp?:
+    | {
+        readonly activeTurnDefault: "steer" | "queue";
+        readonly canSteer: boolean;
+      }
+    | undefined;
   expandImage: (imageId: string) => void;
   expandVideo: (fileId: string) => void;
   openFile: (fileId: string) => void;

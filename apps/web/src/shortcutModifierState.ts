@@ -143,7 +143,8 @@ export function useShiftHeld(enabled: boolean) {
 }
 
 export function useShortcutModifierState(ignoreEditable = false): ShortcutModifierState {
-  const store = ignoreEditable ? editableIgnoringShortcutModifierStore : shortcutModifierStore;
+  const view = useOwnerWindow();
+  const store = ignoreEditable ? editableIgnoringShortcutModifierStore : modifierStoreFor(view);
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }
 
